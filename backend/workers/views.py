@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from rest_framework.viewsets import ModelViewSet
 from .models import Worker
-from .serializers import WorkerSerializer, CreateWorkerSerializer, GetWorkerSerializer
+from .serializer import WorkerSerializer, CreateWorkerSerializer, GetWorkerSerializer
 
 class WorkerViewSet(ModelViewSet):
     serializer_class = WorkerSerializer
@@ -11,3 +11,5 @@ class WorkerViewSet(ModelViewSet):
         if self.action == 'create':
             return CreateWorkerSerializer
         return GetWorkerSerializer
+
+    
