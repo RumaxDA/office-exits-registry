@@ -8,18 +8,19 @@ class WorkLogSerializer(serializers.ModelSerializer):
         model = WorkLog
         fields = [
             "id",
-            "user",
+            "worker",
             "record_type",
             "start_time",
-            "end_type",
+            "end_time",
             "description",
         ]
 
 
 class CreateWorkLogSerializer(serializers.ModelSerializer):
     class Meta:
+        model = WorkLog
         fields = [
-            'user',
+            'worker',
             'record_type',
             'start_time',
             'end_time',
