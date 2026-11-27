@@ -26,6 +26,7 @@ class GetWorkerSerializer(serializers.ModelSerializer):
 
 class CreateWorkerSerializer(serializers.ModelSerializer):
     class Meta:
+        model = Worker
         fields = [
             'first_name',
             'last_name',
