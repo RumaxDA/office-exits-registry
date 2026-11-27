@@ -29,10 +29,14 @@ from rest_framework_simplejwt.views import (
 )
 
 from accounts.urls import router as accounts_router
+from work_logs.urls import router as work_logs_router
+from workers.urls import router as workers_router
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path("api/", include(accounts_router.urls)),
+    path("api/", include(work_logs_router.urls)),
+    path("api/", include(workers_router.urls)),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "api/docs/",
