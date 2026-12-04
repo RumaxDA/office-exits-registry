@@ -35,3 +35,7 @@ class Worker(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} ({self.department})"
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
