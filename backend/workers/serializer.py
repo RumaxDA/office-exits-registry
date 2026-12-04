@@ -33,16 +33,14 @@ class CreateWorkerSerializer(serializers.ModelSerializer):
             'department',
         ]
 
-class WorkerBulkCreateSerializer(serializers.Serializer):
-    workers = WorkerSerializer(many=True)
-
-    def validate_workers(self, value: list[dict]) -> list[dict]:
-        if not value:
+class WorkerBulkCreateSerializer(serializers.ListSerializer):
+    def validate(self, attrs):
+        if not attrs:
             raise serializers.ValidationError("Lista pracowników nie może być pusta.")
-        return value
+        return attrs
 
-    def create(self, validated_data: dict) -> list[Worker]:
+    def create(self, validated_data):
         try:
-            return bulk_create_workers(validated_data["workers"])
+            return bulk_create_workers(validated_data)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict or exc.messages)

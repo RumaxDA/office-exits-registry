@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.decorators import action
 from rest_framework import status
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema
 
 class WorkerViewSet(ModelViewSet):
     serializer_class = WorkerSerializer
@@ -13,16 +14,25 @@ class WorkerViewSet(ModelViewSet):
     permission_classes = [IsAdminUser]
 
     def get_serializer_class(self):
-        if self.action == 'create':
+        if self.action in ['create', 'bulk_create_workers']:
             return CreateWorkerSerializer
         return GetWorkerSerializer
 
-    @action(detail=False, methods=["post"], url_path="bulk")
-    def bulk_create(self, request):
-        serializer = WorkerBulkCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        created_workers = serializer.save()
-        output_serializer = WorkerSerializer(created_workers, many=True)
-        return Response(output_serializer.data, status=status.HTTP_201_CREATED)
 
-    
+    @extend_schema(
+    request=CreateWorkerSerializer(many=True),
+    responses={201: GetWorkerSerializer(many=True)},
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-create")
+    def bulk_create_workers(self, request):
+        if not isinstance(request.data, list):
+            return Response(
+                {"error": "List of objects required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = self.get_serializer(data=request.data, many=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

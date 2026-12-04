@@ -1,6 +1,5 @@
 from typing import TypedDict
 
-from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from .models import Worker
