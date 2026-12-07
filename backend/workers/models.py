@@ -25,7 +25,6 @@ class Worker(models.Model):
     department = models.CharField(
         max_length=10,
         choices=DEPARTMENT_CHOICES,
-        default="OR",
         verbose_name="Wydział / Jednostka",
     )
     is_active = models.BooleanField(default=True, verbose_name="Aktywny")

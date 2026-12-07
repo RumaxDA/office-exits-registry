@@ -18,6 +18,7 @@ class GetWorkerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Worker
         fields = [
+            "id",
             "first_name",
             "last_name",
             "department",
