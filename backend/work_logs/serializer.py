@@ -9,9 +9,9 @@ class WorkLogSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "worker",
-            "record_type",
             "start_time",
             "end_time",
+            "total_time",
             "description",
         ]
 
@@ -21,7 +21,6 @@ class CreateWorkLogSerializer(serializers.ModelSerializer):
         model = WorkLog
         fields = [
             'worker',
-            'record_type',
             'start_time',
             'end_time',
             'description',
