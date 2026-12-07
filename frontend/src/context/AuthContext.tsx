@@ -8,11 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { apiClient } from "../api/client";
-import {
-  extractAuthErrorMessage,
-  loginRequest,
-  type LoginRequestPayload,
-} from "../api/auth";
+import { loginRequest, type LoginRequestPayload } from "../api/auth";
 
 interface StoredAuthState {
   accessToken: string | null;
@@ -122,7 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeStoredAuth(nextState, rememberSession);
         return true;
       } catch (err) {
-        setAuthError(extractAuthErrorMessage(err));
+        console.error("[AuthContext] Błąd podczas logowania:", err);
+        setAuthError("Błędne dane logowania");
         return false;
       } finally {
         setIsLoggingIn(false);

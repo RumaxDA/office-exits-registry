@@ -1,7 +1,7 @@
 import axios from "axios";
 import { apiClient } from "./client";
 
-export const LOGIN_ENDPOINT = "/api/token/";
+export const LOGIN_ENDPOINT = "/token/";
 
 export interface LoginRequestPayload {
   username: string;
