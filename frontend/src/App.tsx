@@ -12,8 +12,11 @@ import { AppLayout } from "./layouts/AppLayout";
 import { LoginPage, type LoginFormValues } from "./pages/LoginPage";
 import { QuarterlyBalancesPage } from "./pages/QuarterlyBalancesPage";
 import { TimeConverterPage } from "./pages/TimeConverterPage";
-import { WorkLogsPage } from "./pages/WorkLogsPage";
 import { WorkerCreatePage } from "./pages/WorkerCreatePage";
+import { ToastProvider } from "./context/ToastContext";
+import { WorkersPage } from "./pages/WorkersPage";
+import { WorkLogEntryPage } from "./pages/WorkLogEntryPage";
+import { WorkLogsListPage } from "./pages/WorkLogsListPage";
 
 function ConnectedLoginPage() {
   const navigate = useNavigate();
@@ -44,21 +47,31 @@ function ConnectedLoginPage() {
 export function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<Navigate to="/converter" replace />} />
-              <Route path="/converter" element={<TimeConverterPage />} />
-              <Route path="/workers/new" element={<WorkerCreatePage />} />
-              <Route path="/work-logs" element={<WorkLogsPage />} />
-              <Route path="/balances" element={<QuarterlyBalancesPage />} />
-              <Route path="/login" element={<ConnectedLoginPage />} />
-              <Route path="*" element={<Navigate to="/converter" replace />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route
+                  path="/"
+                  element={<Navigate to="/converter" replace />}
+                />
+                <Route path="/converter" element={<TimeConverterPage />} />
+                <Route path="/workers/new" element={<WorkerCreatePage />} />
+                <Route path="/workers" element={<WorkersPage />} />
+                <Route path="/work-logs" element={<WorkLogsListPage />} />
+                <Route path="/work-logs/new" element={<WorkLogEntryPage />} />
+                <Route path="/balances" element={<QuarterlyBalancesPage />} />
+                <Route path="/login" element={<ConnectedLoginPage />} />
+                <Route
+                  path="*"
+                  element={<Navigate to="/converter" replace />}
+                />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 }
