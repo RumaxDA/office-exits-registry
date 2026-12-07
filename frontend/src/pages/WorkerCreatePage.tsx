@@ -1,19 +1,24 @@
 import { useState } from "react";
-import type { CreateWorkerPayload } from "../api/workers";
+import { createWorker, type CreateWorkerPayload } from "../api/workers";
 import { WorkerForm } from "../components/organisms/WorkerForm";
+import { useToast } from "../context/ToastContext";
 
 export function WorkerCreatePage() {
+  const toast = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleCreateWorker = async (payload: CreateWorkerPayload) => {
     setIsSubmitting(true);
-    setMessage(null);
+    setSubmitError(null);
     try {
-      // TODO: podepnij wywołanie POST /api/workers/ przez warstwę src/api/workers.ts
-      setMessage(
-        `Przygotowano pracownika: ${payload.first_name} ${payload.last_name}`,
-      );
+      await createWorker(payload);
+      toast.success("Pomyślnie dodano pracownika.");
+    } catch (err) {
+      console.error("[Workers] Błąd podczas dodawania pracownika:", err);
+      setSubmitError("Nie udało się dodać pracownika.");
+      toast.error("Nie udało się dodać pracownika.");
+      throw err;
     } finally {
       setIsSubmitting(false);
     }
@@ -27,9 +32,9 @@ export function WorkerCreatePage() {
         </h1>
       </div>
 
-      {message && (
+      {submitError && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {message}
+          {submitError}
         </div>
       )}
 

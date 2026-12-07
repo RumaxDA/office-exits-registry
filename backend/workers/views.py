@@ -1,17 +1,23 @@
 from django.shortcuts import render
 from rest_framework.viewsets import ModelViewSet
 from .models import Worker
-from .serializer import WorkerSerializer, CreateWorkerSerializer, GetWorkerSerializer, WorkerBulkCreateSerializer
+from .serializer import WorkerSerializer, CreateWorkerSerializer, GetWorkerSerializer
 from rest_framework.permissions import IsAdminUser
 from rest_framework.decorators import action
 from rest_framework import status
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
+from app.permissions import IsSecretariatOrAdmin
 
 class WorkerViewSet(ModelViewSet):
     serializer_class = WorkerSerializer
     queryset = Worker.objects.all().order_by('id')
     permission_classes = [IsAdminUser]
+
+    def get_permissions(self):
+        if self.action in ['list', 'retrieve', 'create', 'bulk_create_workers']:
+            return [IsSecretariatOrAdmin()]
+        return [IsAdminUser()]
 
     def get_serializer_class(self):
         if self.action in ['create', 'bulk_create_workers']:
