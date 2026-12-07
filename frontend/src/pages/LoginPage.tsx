@@ -88,7 +88,7 @@ export function LoginPage({
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      setAuthError("Nieprawidłowy login lub hasło.");
+      setAuthError("Błędne dane logowania");
       return;
     }
 
@@ -98,12 +98,21 @@ export function LoginPage({
       rememberSession,
     };
 
-    if (onSubmit) {
-      await onSubmit(payload);
+    if (!onSubmit) {
+      console.error("[LoginPage] Brak przekazanego handlera onSubmit.");
+      setAuthError("Błędne dane logowania");
       return;
     }
 
-    setAuthError("Nieprawidłowy login lub hasło.");
+    try {
+      await onSubmit(payload);
+    } catch (err) {
+      console.error(
+        "[LoginPage] Błąd podczas wysyłania formularza logowania:",
+        err,
+      );
+      setAuthError("Błędne dane logowania");
+    }
   };
 
   const displayedError = errorMessage ?? authError;
