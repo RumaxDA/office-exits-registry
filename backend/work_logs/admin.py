@@ -4,4 +4,4 @@ from .models import WorkLog
 
 @admin.register(WorkLog)
 class AdminWorkLog(admin.ModelAdmin):
-    list_display = ("worker", "record_type", "start_time", "end_time", "description")
+    list_display = ("worker", "start_time", "end_time", "total_time", "description")
