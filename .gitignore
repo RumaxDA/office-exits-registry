@@ -58,3 +58,4 @@ media/
 LICENSE
 
 backend/temp_db.json
+backend/temp_db_worklogs.json
