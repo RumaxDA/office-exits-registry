@@ -7,14 +7,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { apiClient } from "../api/client";
+import {
+  AUTH_STORAGE_KEY,
+  readAuthSession,
+  registerAuthHandlers,
+  writeAuthSession,
+  type StoredAuthSession,
+} from "../api/client";
 import { loginRequest, type LoginRequestPayload } from "../api/auth";
 
-interface StoredAuthState {
-  accessToken: string | null;
-  refreshToken: string | null;
-  username: string | null;
-}
+type StoredAuthState = StoredAuthSession;
 
 interface AuthContextValue {
   isAuthenticated: boolean;
@@ -29,36 +31,26 @@ interface AuthContextValue {
   clearAuthError: () => void;
 }
 
-const STORAGE_KEY = "ewidencja_wyjsc_auth";
+const EMPTY_AUTH_STATE: StoredAuthState = {
+  accessToken: null,
+  refreshToken: null,
+  username: null,
+};
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function readStoredAuth(): StoredAuthState {
-  for (const storage of [window.localStorage, window.sessionStorage]) {
-    try {
-      const raw = storage.getItem(STORAGE_KEY);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as Partial<StoredAuthState>;
-      return {
-        accessToken: parsed.accessToken ?? null,
-        refreshToken: parsed.refreshToken ?? null,
-        username: parsed.username ?? null,
-      };
-    } catch {
-      // ignorujemy uszkodzony wpis
-    }
-  }
-  return { accessToken: null, refreshToken: null, username: null };
+  return readAuthSession().session;
 }
 
 function writeStoredAuth(state: StoredAuthState, rememberSession: boolean) {
-  window.localStorage.removeItem(STORAGE_KEY);
-  window.sessionStorage.removeItem(STORAGE_KEY);
+  window.localStorage.removeItem(AUTH_STORAGE_KEY);
+  window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
 
   if (!state.username && !state.accessToken) return;
 
   const target = rememberSession ? window.localStorage : window.sessionStorage;
-  target.setItem(STORAGE_KEY, JSON.stringify(state));
+  writeAuthSession(state, target);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -68,34 +60,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const logout = useCallback(() => {
-    setAuthState({ accessToken: null, refreshToken: null, username: null });
-    window.localStorage.removeItem(STORAGE_KEY);
-    window.sessionStorage.removeItem(STORAGE_KEY);
+    setAuthState(EMPTY_AUTH_STATE);
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
   }, []);
 
   useEffect(() => {
-    const reqInterceptor = apiClient.interceptors.request.use((config) => {
-      if (authState.accessToken && !config.headers.Authorization) {
-        config.headers.Authorization = `Bearer ${authState.accessToken}`;
-      }
-      return config;
+    registerAuthHandlers({
+      onRefreshed: (nextSession) => {
+        setAuthState(nextSession);
+      },
+      onFailed: () => {
+        logout();
+      },
     });
 
-    const resInterceptor = apiClient.interceptors.response.use(
-      (response) => response,
-      (error) => {
-        if (error?.response?.status === 401 && authState.accessToken) {
-          logout();
-        }
-        return Promise.reject(error);
-      },
-    );
-
     return () => {
-      apiClient.interceptors.request.eject(reqInterceptor);
-      apiClient.interceptors.response.eject(resInterceptor);
+      registerAuthHandlers({
+        onRefreshed: () => {},
+        onFailed: () => {},
+      });
     };
-  }, [authState.accessToken, logout]);
+  }, [logout]);
 
   const login = useCallback(
     async ({

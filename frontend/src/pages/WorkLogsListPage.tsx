@@ -3,6 +3,29 @@ import { fetchWorkers, type Worker } from "../api/workers";
 import { fetchWorkLogs, type WorkLog } from "../api/workLogs";
 import { useToast } from "../context/ToastContext";
 
+type PaginatedResponse<T> = {
+  results?: T[];
+};
+
+function extractList<T>(
+  data: T[] | PaginatedResponse<T> | null | undefined,
+): T[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (data && Array.isArray(data.results)) {
+    return data.results;
+  }
+  return [];
+}
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleString("pl-PL");
+}
+
 export function WorkLogsListPage() {
   const toast = useToast();
   const [workers, setWorkers] = useState<Worker[]>([]);
@@ -16,11 +39,12 @@ export function WorkLogsListPage() {
         fetchWorkers(),
         fetchWorkLogs(),
       ]);
-      setWorkers(workersData);
-      setLogs(logsData);
+      setWorkers(extractList<Worker>(workersData));
+      setLogs(extractList<WorkLog>(logsData));
     } catch (error) {
       console.error("[WorkLogsListPage] Błąd pobierania danych:", error);
       toast.error("Nie udało się pobrać listy wyjść.");
+      setLogs([]);
     } finally {
       setIsLoading(false);
     }
@@ -73,35 +97,47 @@ export function WorkLogsListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {logs.length === 0 ? (
+              {isLoading && logs.length === 0 ? (
                 <tr>
                   <td
                     colSpan={5}
-                    className="px-4 py-6 text-center text-slate-500 dark:text-slate-400"
+                    className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
                   >
-                    {isLoading
-                      ? "Ładowanie wpisów..."
-                      : "Brak zapisanych wyjść."}
+                    Ładowanie wpisów...
+                  </td>
+                </tr>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-4 py-8 text-center text-slate-500 dark:text-slate-400"
+                  >
+                    Brak zapisanych wyjść w bazie danych.
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => {
                   const w = workerMap.get(log.worker);
+                  const fullName = w
+                    ? `${w.last_name ?? ""} ${w.first_name ?? ""}`.trim() ||
+                      `Pracownik #${log.worker}`
+                    : `Pracownik #${log.worker}`;
+
                   return (
                     <tr key={log.id}>
                       <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">
-                        {w
-                          ? `${w.last_name} ${w.first_name}`
-                          : `Pracownik #${log.worker}`}
+                        {fullName}
                       </td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                        {new Date(log.start_time).toLocaleString("pl-PL")}
+                        {formatDateTime(log.start_time)}
                       </td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                        {new Date(log.end_time).toLocaleString("pl-PL")}
+                        {formatDateTime(log.end_time)}
                       </td>
                       <td className="px-4 py-3 font-semibold text-sky-600 dark:text-sky-400">
-                        {log.total_time} min
+                        {typeof log.total_time === "number"
+                          ? `${log.total_time} min`
+                          : "—"}
                       </td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
                         {log.description || "—"}
