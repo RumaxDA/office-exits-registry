@@ -1,8 +1,9 @@
-import csv
+from pathlib import Path
+
+from celery.result import AsyncResult
+from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Sum, Value
-from django.db.models.functions import Coalesce, Concat
-from django.http import HttpResponse
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -11,26 +12,19 @@ from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
-from io import BytesIO
-from openpyxl import Workbook
-from openpyxl.styles import Font
 
+from app.celery import app as celery_app
 from workers.models import Worker
-from .filters import WorkLogFilter, get_quarter_bounds
+from .filters import WorkLogFilter
 from .models import WorkLog
 from .pagination import WorkLogPagination
 from .serializer import (
     CreateWorkLogSerializer,
     QuarterlySummarySerializer,
     WorkLogSerializer,
-    get_current_quarter_str,
 )
-
-
-def _format_minutes_hm(total_minutes: int) -> str:
-    safe = max(0, int(total_minutes or 0))
-    hours, minutes = divmod(safe, 60)
-    return f"{hours} h {minutes} min"
+from .services import get_quarterly_summary_queryset
+from .tasks import generate_quarterly_xlsx_task
 
 
 class WorkLogViewSet(ModelViewSet):
@@ -84,51 +78,6 @@ class WorkLogViewSet(ModelViewSet):
         serializer = WorkLogSerializer(qs, many=True)
         return Response(serializer.data)
 
-    def _get_quarterly_summary_queryset(self, request):
-        quarter_param = request.query_params.get("quarter") or get_current_quarter_str()
-        start_dt, end_dt = get_quarter_bounds(quarter_param)
-
-        qs = (
-            WorkLog.objects.filter(start_time__gte=start_dt, start_time__lt=end_dt)
-            .values(
-                "worker_id",
-                first_name=F("worker__first_name"),
-                last_name=F("worker__last_name"),
-                department=F("worker__department"),
-            )
-            .annotate(
-                total_minutes=Coalesce(Sum("total_time"), 0),
-                worker_label=Concat(
-                    F("worker__last_name"),
-                    Value(" "),
-                    F("worker__first_name"),
-                    Value(" ("),
-                    Coalesce(F("worker__department"), Value("brak wydziału")),
-                    Value(")"),
-                ),
-            )
-        )
-
-        ordering_param = request.query_params.get("ordering", "last_name")
-        allowed_ordering = {
-            "last_name",
-            "-last_name",
-            "first_name",
-            "-first_name",
-            "department",
-            "-department",
-            "total_minutes",
-            "-total_minutes",
-            "worker_label",
-            "-worker_label",
-        }
-        if ordering_param in allowed_ordering:
-            qs = qs.order_by(ordering_param, "worker_id")
-        else:
-            qs = qs.order_by("last_name", "first_name", "worker_id")
-
-        return quarter_param, qs
-
     @extend_schema(
         parameters=[
             OpenApiParameter(
@@ -141,7 +90,12 @@ class WorkLogViewSet(ModelViewSet):
     )
     @action(detail=False, methods=["get"], url_path="quarterly_summary")
     def quarterly_summary(self, request):
-        _, qs = self._get_quarterly_summary_queryset(request)
+        quarter_param = request.query_params.get("quarter")
+        ordering_param = request.query_params.get("ordering", "last_name")
+        _, qs = get_quarterly_summary_queryset(
+            quarter_param=quarter_param,
+            ordering_param=ordering_param,
+        )
 
         page = self.paginate_queryset(qs)
         if page is not None:
@@ -151,63 +105,71 @@ class WorkLogViewSet(ModelViewSet):
         serializer = QuarterlySummarySerializer(qs, many=True)
         return Response(serializer.data)
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                "quarter",
-                str,
-                required=False,
-                description="Kwartał w formacie RRRR-Qn, np. 2026-Q4",
-            )
-        ]
+    @action(detail=False, methods=["post"], url_path="quarterly_summary/export_xlsx")
+    def start_export_quarterly_xlsx(self, request):
+        quarter_param = (
+            request.data.get("quarter")
+            or request.query_params.get("quarter")
+        )
+        ordering_param = (
+            request.data.get("ordering")
+            or request.query_params.get("ordering", "last_name")
+        )
+
+        task = generate_quarterly_xlsx_task.delay(
+            quarter_param=quarter_param,
+            ordering_param=ordering_param,
+        )
+        return Response(
+            {"task_id": task.id, "status": task.status},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"quarterly_summary/export_xlsx/status/(?P<task_id>[^/.]+)",
     )
-    @action(detail=False, methods=["get"], url_path="quarterly_summary/export_xlsx")
-    def export_quarterly_summary_xlsx(self, request):
-        quarter_param, qs = self._get_quarterly_summary_queryset(request)
+    def export_quarterly_xlsx_status(self, request, task_id: str):
+        result = AsyncResult(task_id, app=celery_app)
+        payload: dict[str, object] = {
+            "task_id": task_id,
+            "status": result.status,
+        }
+        if result.successful():
+            payload["result"] = result.result
+        elif result.failed():
+            payload["error"] = str(result.result)
 
-        wb = Workbook()
-        ws = wb.active
-        ws.title = f"Bilans {quarter_param}"[:31]  # Excel ma limit 31 znaków na nazwę arkusza
+        return Response(payload, status=status.HTTP_200_OK)
 
-        headers = [
-            "Kwartał",
-            "Nazwisko",
-            "Imię",
-            "Wydział",
-            "Czas wyjść (min)",
-            "Czas wyjść (h + min)",
-        ]
-        ws.append(headers)
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"quarterly_summary/export_xlsx/download/(?P<task_id>[^/.]+)",
+    )
+    def download_quarterly_xlsx(self, request, task_id: str):
+        result = AsyncResult(task_id, app=celery_app)
+        if not result.successful() or not isinstance(result.result, dict):
+            return Response(
+                {"error": "Raport nie jest jeszcze gotowy lub zadanie zakończyło się błędem."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
-        for cell in ws[1]:
-            cell.font = Font(bold=True)
+        stored_name = Path(result.result.get("stored_name", "")).name
+        filename = result.result.get("filename", "bilans-kwartalny.xlsx")
+        reports_dir = (Path(settings.MEDIA_ROOT) / "reports").resolve()
+        file_path = (reports_dir / stored_name).resolve()
 
-        for row in qs.iterator(chunk_size=500):
-            total_min = int(row["total_minutes"] or 0)
-            ws.append([
-                quarter_param,
-                row["last_name"] or "",
-                row["first_name"] or "",
-                row["department"] or "brak wydziału",
-                total_min,
-                _format_minutes_hm(total_min),
-            ])
+        if not file_path.is_file() or file_path.parent != reports_dir:
+            return Response(
+                {"error": "Nie znaleziono wygenerowanego pliku raportu."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
-        # Lekka auto-szerokość kolumn
-        for column_cells in ws.columns:
-            max_len = max(len(str(c.value or "")) for c in column_cells)
-            col_letter = column_cells[0].column_letter
-            ws.column_dimensions[col_letter].width = min(max_len + 4, 45)
-
-        buffer = BytesIO()
-        wb.save(buffer)
-        buffer.seek(0)
-
-        response = HttpResponse(
-            buffer.getvalue(),
+        return FileResponse(
+            file_path.open("rb"),
+            as_attachment=True,
+            filename=filename,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        response["Content-Disposition"] = (
-            f'attachment; filename="bilans-kwartalny-{quarter_param}.xlsx"'
-        )
-        return response
