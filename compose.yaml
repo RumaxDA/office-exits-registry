@@ -72,6 +72,23 @@ services:
       - ./backend:/app
       - ./backend/media:/app/media
 
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: celery_beat_office
+    command: celery -A app beat -l info
+    depends_on:
+      db:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app
+      - ./backend/media:/app/media
+
 volumes:
   postgres_data:
   redis_data:
