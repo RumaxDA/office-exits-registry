@@ -1,5 +1,6 @@
 from celery import shared_task
-from .services import save_quarterly_report_file
+from .services import cleanup_old_report_files, save_quarterly_report_file
+
 
 
 @shared_task(bind=True)
@@ -13,3 +14,8 @@ def generate_quarterly_xlsx_task(
         quarter_param=quarter_param,
         ordering_param=ordering_param,
     )
+
+@shared_task
+def cleanup_quarterly_xlsx_reports_task(max_age_seconds: int = 86400) -> dict[str, int]:
+    deleted = cleanup_old_report_files(max_age_seconds=max_age_seconds)
+    return {"deleted_files": deleted}
