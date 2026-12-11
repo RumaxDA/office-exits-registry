@@ -1,4 +1,5 @@
 from datetime import datetime
+import time
 from django.core.exceptions import ValidationError
 from workers.models import Worker
 from .models import WorkLog
@@ -167,3 +168,23 @@ def save_quarterly_report_file(
         "filename": filename,
         "stored_name": stored_name,
     }
+
+def cleanup_old_report_files(max_age_seconds: int = 86400) -> int:
+    reports_dir = Path(settings.MEDIA_ROOT) / "reports"
+    if not reports_dir.is_dir():
+        return 0
+
+    cutoff = time.time() - max_age_seconds
+    deleted_count = 0
+
+    for file_path in reports_dir.iterdir():
+        if not file_path.is_file():
+            continue
+        try:
+            if file_path.stat().st_mtime < cutoff:
+                file_path.unlink()
+                deleted_count += 1
+        except OSError:
+            continue
+
+    return deleted_count
