@@ -86,17 +86,75 @@ function extractFilenameFromDisposition(
   return fallback;
 }
 
+interface ExportTaskStartResponse {
+  task_id: string;
+  status: string;
+}
+
+interface ExportTaskStatusResponse {
+  task_id: string;
+  status: "PENDING" | "STARTED" | "RETRY" | "SUCCESS" | "FAILURE" | string;
+  result?: {
+    quarter: string;
+    filename: string;
+    stored_name: string;
+  };
+  error?: string;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function downloadQuarterlySummaryXlsxFromApi(params: {
   quarter: string;
   ordering?: string;
 }): Promise<string> {
-  const response = await apiClient.get<Blob>(
+  // 1. Zlecenie wygenerowania raportu w tle
+  const { data: startData } = await apiClient.post<ExportTaskStartResponse>(
     "/work_logs/quarterly_summary/export_xlsx/",
     {
-      params: {
-        quarter: params.quarter,
-        ...(params.ordering ? { ordering: params.ordering } : {}),
-      },
+      quarter: params.quarter,
+      ...(params.ordering ? { ordering: params.ordering } : {}),
+    },
+  );
+
+  const taskId = startData.task_id;
+  if (!taskId) {
+    throw new Error("Brak identyfikatora zadania eksportu.");
+  }
+
+  // 2. Polling statusu (maks. ~60 s: 60 prób co 1000 ms)
+  const maxAttempts = 60;
+  let isReady = false;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const { data: statusData } = await apiClient.get<ExportTaskStatusResponse>(
+      `/work_logs/quarterly_summary/export_xlsx/status/${encodeURIComponent(taskId)}/`,
+    );
+
+    if (statusData.status === "SUCCESS") {
+      isReady = true;
+      break;
+    }
+
+    if (statusData.status === "FAILURE") {
+      throw new Error(
+        statusData.error || "Generowanie raportu XLSX zakończyło się błędem.",
+      );
+    }
+
+    await sleep(1000);
+  }
+
+  if (!isReady) {
+    throw new Error("Przekroczono czas oczekiwania na wygenerowanie raportu.");
+  }
+
+  // 3. Pobranie gotowego pliku jako Blob
+  const response = await apiClient.get<Blob>(
+    `/work_logs/quarterly_summary/export_xlsx/download/${encodeURIComponent(taskId)}/`,
+    {
       responseType: "blob",
     },
   );
