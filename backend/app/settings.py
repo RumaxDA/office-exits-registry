@@ -221,3 +221,14 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_EXPIRES = 3600  
 CELERY_TIMEZONE = TIME_ZONE
+
+
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    "cleanup-quarterly-xlsx-reports-daily": {
+        "task": "work_logs.tasks.cleanup_quarterly_xlsx_reports_task",
+        "schedule": crontab(hour=3, minute=0),
+        "kwargs": {"max_age_seconds": 86400},
+    },
+}
