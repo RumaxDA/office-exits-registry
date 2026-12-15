@@ -4,9 +4,12 @@ import {
   fetchQuarterlySummary,
   type PaginatedResponse,
   type QuarterlySummaryRow,
+  sendDepartmentQuarterlyReports,
 } from "../api/workLogs";
 import { QuarterlyBalancesTable } from "../components/organisms/QuarterlyBalancesTable";
 import { useToast } from "../context/ToastContext";
+import { Button } from "../components/atoms/Button";
+import { ConfirmModal } from "../components/atoms/ConfirmModal";
 
 function getCurrentQuarter(date = new Date()): string {
   const year = date.getFullYear();
@@ -71,6 +74,27 @@ export function QuarterlyBalancesPage() {
   const [rows, setRows] = useState<QuarterlySummaryRow[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [isSendingReports, setIsSendingReports] = useState(false);
+  const [isConfirmSendOpen, setIsConfirmSendOpen] = useState(false);
+
+  const executeSendDepartmentReports = async () => {
+    if (!selectedQuarter) return;
+    setIsConfirmSendOpen(false);
+    setIsSendingReports(true);
+    try {
+      await sendDepartmentQuarterlyReports({
+        quarter: selectedQuarter,
+        ordering,
+      });
+      toast.success(
+        "Zlecono wysyłkę raportów kwartalnych do odbiorców wydziałowych.",
+      );
+    } catch {
+      toast.error("Nie udało się zlecić wysyłki raportów do wydziałów.");
+    } finally {
+      setIsSendingReports(false);
+    }
+  };
 
   const loadSummary = useCallback(async () => {
     setIsLoading(true);
@@ -176,14 +200,43 @@ export function QuarterlyBalancesPage() {
             {isLoading ? "Ładowanie..." : "Odśwież"}
           </button>
 
-          <button
+          {/* <button
             type="button"
             onClick={handleExportXlsx}
             disabled={isLoading || isExporting || rows.length === 0}
             className="cursor-pointer rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isExporting ? "Generowanie XLSX..." : "Eksportuj XLSX"}
-          </button>
+          </button> */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              disabled={isExporting || isSendingReports}
+              onClick={() => void handleExportXlsx()}
+            >
+              {isExporting ? "Generowanie..." : "Generuj raport"}
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isSendingReports || isExporting}
+              onClick={() => setIsConfirmSendOpen(true)}
+            >
+              {isSendingReports ? "Zlecanie..." : "Prześlij do naczelników"}
+            </Button>
+            <ConfirmModal
+              isOpen={isConfirmSendOpen}
+              title="Potwierdzenie wysyłki"
+              description="Czy na pewno chcesz wysłać raporty do naczelników ?"
+              confirmLabel="Wyślij"
+              cancelLabel="Anuluj"
+              isSubmitting={isSendingReports}
+              onConfirm={() => void executeSendDepartmentReports()}
+              onCancel={() => setIsConfirmSendOpen(false)}
+            />
+          </div>
         </div>
       </div>
 

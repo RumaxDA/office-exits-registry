@@ -17,6 +17,7 @@ import { ToastProvider } from "./context/ToastContext";
 import { WorkersPage } from "./pages/WorkersPage";
 import { WorkLogEntryPage } from "./pages/WorkLogEntryPage";
 import { WorkLogsListPage } from "./pages/WorkLogsListPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 function ConnectedLoginPage() {
   const navigate = useNavigate();
@@ -62,6 +63,7 @@ export function App() {
                 <Route path="/work-logs" element={<WorkLogsListPage />} />
                 <Route path="/work-logs/new" element={<WorkLogEntryPage />} />
                 <Route path="/balances" element={<QuarterlyBalancesPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/login" element={<ConnectedLoginPage />} />
                 <Route
                   path="*"
