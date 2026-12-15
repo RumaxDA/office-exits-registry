@@ -183,3 +183,23 @@ export async function downloadQuarterlySummaryXlsxFromApi(params: {
 
   return filename;
 }
+
+// Wysyłka raportów mailem
+export interface SendDepartmentReportsResponse {
+  task_id: string;
+  status: string;
+}
+
+export async function sendDepartmentQuarterlyReports(params: {
+  quarter: string;
+  ordering?: string;
+}): Promise<SendDepartmentReportsResponse> {
+  const { data } = await apiClient.post<SendDepartmentReportsResponse>(
+    "/work_logs/quarterly_summary/send_departments/",
+    {
+      quarter: params.quarter,
+      ...(params.ordering ? { ordering: params.ordering } : {}),
+    },
+  );
+  return data;
+}

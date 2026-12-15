@@ -21,7 +21,7 @@ const WORKER_SUB_ITEMS: NavLinkItem[] = [
 ];
 
 const WORK_LOGS_SUB_ITEMS: NavLinkItem[] = [
-  { to: "/work-logs/new", label: "Stwórz nowy wątek", end: true },
+  { to: "/work-logs/new", label: "Dodaj nowe wyjście", end: true },
   { to: "/work-logs", label: "Lista Wyjść", end: true },
 ];
 
@@ -360,6 +360,12 @@ export function Navbar() {
             }
           </NavLink>
 
+          <NavLink to="/settings" className={desktopLinkClassName}>
+            {({ isActive }: NavLinkRenderProps) =>
+              renderUnderlineLabel("Ustawienia", isActive)
+            }
+          </NavLink>
+
           {isAuthenticated ? (
             <button
               type="button"
@@ -549,6 +555,15 @@ export function Navbar() {
             >
               {({ isActive }: NavLinkRenderProps) =>
                 renderUnderlineLabel("Bilans kwartalny", isActive)
+              }
+            </NavLink>
+            <NavLink
+              to="/settings"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={mobileLinkClassName}
+            >
+              {({ isActive }: NavLinkRenderProps) =>
+                renderUnderlineLabel("Ustawienia", isActive)
               }
             </NavLink>
 
