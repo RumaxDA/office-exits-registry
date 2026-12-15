@@ -1,7 +1,8 @@
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
-
+from rest_framework.permissions import IsAdminUser
+from app.permissions import IsSecretariatOrAdmin
 from workers.models import Worker
 from .models import DepartmentReportRecipient
 from .serializer import DepartmentReportRecipientSerializer
@@ -10,6 +11,11 @@ from .serializer import DepartmentReportRecipientSerializer
 class DepartmentReportRecipientViewSet(ModelViewSet):
     queryset = DepartmentReportRecipient.objects.all()
     serializer_class = DepartmentReportRecipientSerializer
+
+    def get_permissions(self):
+        if self.action in ['list']:
+            return [IsSecretariatOrAdmin()]
+        return [IsAdminUser()]
 
     def get_queryset(self):
         qs = super().get_queryset()
