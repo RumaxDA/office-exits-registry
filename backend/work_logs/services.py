@@ -61,16 +61,23 @@ def format_minutes_hm(total_minutes: int) -> str:
     hours, minutes = divmod(safe, 60)
     return f"{hours} h {minutes} min"
 
-
 def get_quarterly_summary_queryset(
     quarter_param: str | None = None,
     ordering_param: str = "last_name",
+    department: str | None = None,
 ):
     resolved_quarter = quarter_param or get_current_quarter_str()
     start_dt, end_dt = get_quarter_bounds(resolved_quarter)
 
+    filters = {
+        "start_time__gte": start_dt,
+        "start_time__lt": end_dt,
+    }
+    if department:
+        filters["worker__department"] = department
+
     qs = (
-        WorkLog.objects.filter(start_time__gte=start_dt, start_time__lt=end_dt)
+        WorkLog.objects.filter(**filters)
         .values(
             "worker_id",
             first_name=F("worker__first_name"),
@@ -97,19 +104,23 @@ def get_quarterly_summary_queryset(
 
     return resolved_quarter, qs
 
-
 def build_quarterly_summary_xlsx_bytes(
     quarter_param: str | None = None,
     ordering_param: str = "last_name",
-) -> tuple[str, bytes]:
+    department: str | None = None,
+) -> tuple[str, bytes, int]:
     resolved_quarter, qs = get_quarterly_summary_queryset(
         quarter_param=quarter_param,
         ordering_param=ordering_param,
+        department=department,
     )
 
     wb = Workbook()
     ws = wb.active
-    ws.title = f"Bilans {resolved_quarter}"[:31]
+    sheet_title = (
+        f"Bilans {resolved_quarter} {department}" if department else f"Bilans {resolved_quarter}"
+    )
+    ws.title = sheet_title[:31]
 
     headers = [
         "Kwartał",
@@ -124,7 +135,9 @@ def build_quarterly_summary_xlsx_bytes(
     for cell in ws[1]:
         cell.font = Font(bold=True)
 
+    row_count = 0
     for row in qs.iterator(chunk_size=500):
+        row_count += 1
         total_min = int(row["total_minutes"] or 0)
         ws.append([
             resolved_quarter,
@@ -142,23 +155,26 @@ def build_quarterly_summary_xlsx_bytes(
 
     buffer = BytesIO()
     wb.save(buffer)
-    return resolved_quarter, buffer.getvalue()
+    return resolved_quarter, buffer.getvalue(), row_count
 
 
 def save_quarterly_report_file(
     task_id: str,
     quarter_param: str | None = None,
     ordering_param: str = "last_name",
-) -> dict[str, str]:
-    resolved_quarter, xlsx_bytes = build_quarterly_summary_xlsx_bytes(
+    department: str | None = None,
+) -> dict[str, object]:
+    resolved_quarter, xlsx_bytes, row_count = build_quarterly_summary_xlsx_bytes(
         quarter_param=quarter_param,
         ordering_param=ordering_param,
+        department=department,
     )
 
     reports_dir = Path(settings.MEDIA_ROOT) / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
 
-    filename = f"bilans-kwartalny-{resolved_quarter}.xlsx"
+    dept_suffix = f"-{department}" if department else ""
+    filename = f"bilans-kwartalny-{resolved_quarter}{dept_suffix}.xlsx"
     stored_name = f"{task_id}_{filename}"
     file_path = reports_dir / stored_name
     file_path.write_bytes(xlsx_bytes)
@@ -167,6 +183,8 @@ def save_quarterly_report_file(
         "quarter": resolved_quarter,
         "filename": filename,
         "stored_name": stored_name,
+        "file_path": str(file_path),
+        "row_count": row_count,
     }
 
 def cleanup_old_report_files(max_age_seconds: int = 86400) -> int:
