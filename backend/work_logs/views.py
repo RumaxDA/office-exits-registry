@@ -1,5 +1,4 @@
 from pathlib import Path
-
 from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
@@ -7,6 +6,7 @@ from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.exceptions import ValidationError
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter
@@ -24,7 +24,7 @@ from .serializer import (
     WorkLogSerializer,
 )
 from .services import get_quarterly_summary_queryset
-from .tasks import generate_quarterly_xlsx_task
+from .tasks import generate_quarterly_xlsx_task, send_department_quarterly_reports_task
 
 
 class WorkLogViewSet(ModelViewSet):
@@ -35,6 +35,14 @@ class WorkLogViewSet(ModelViewSet):
     filterset_class = WorkLogFilter
     ordering_fields = ["start_time", "end_time", "total_time", "id"]
     ordering = ["-start_time", "-id"]
+
+    def _validate_department(self, department: str | None) -> str | None:
+        if not department:
+            return None
+        valid_codes = dict(Worker.DEPARTMENT_CHOICES)
+        if department not in valid_codes:
+            raise ValidationError({"department": f"Nieprawidłowy kod wydziału: {department}."})
+        return department
 
     def get_serializer_class(self):
         if self.action in ["create", "bulk_create"]:
@@ -79,22 +87,33 @@ class WorkLogViewSet(ModelViewSet):
         return Response(serializer.data)
 
     @extend_schema(
-        parameters=[
-            OpenApiParameter(
-                "quarter",
-                str,
-                required=False,
-                description="Kwartał w formacie RRRR-Qn, np. 2026-Q4",
-            )
-        ]
-    )
+    parameters=[
+        OpenApiParameter(
+            "quarter",
+            str,
+            required=False,
+            description="Kwartał w formacie RRRR-Qn, np. 2026-Q4",
+        ),
+        OpenApiParameter(
+            "department",
+            str,
+            required=False,
+            description="Opcjonalny kod wydziału (np. OR, KMIT)",
+        ),
+    ]
+)
     @action(detail=False, methods=["get"], url_path="quarterly_summary")
     def quarterly_summary(self, request):
         quarter_param = request.query_params.get("quarter")
         ordering_param = request.query_params.get("ordering", "last_name")
+        department_param = self._validate_department(
+            request.query_params.get("department")
+        )
+
         _, qs = get_quarterly_summary_queryset(
             quarter_param=quarter_param,
             ordering_param=ordering_param,
+            department=department_param,
         )
 
         page = self.paginate_queryset(qs)
@@ -125,6 +144,16 @@ class WorkLogViewSet(ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
+    @extend_schema(
+            parameters=[
+                OpenApiParameter(
+                    name="task_id",
+                    type=str,
+                    location=OpenApiParameter.PATH,
+                    description="Identyfikator zadania Celery",
+                )
+            ]
+        )
     @action(
         detail=False,
         methods=["get"],
@@ -172,4 +201,28 @@ class WorkLogViewSet(ModelViewSet):
             as_attachment=True,
             filename=filename,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    @action(
+    detail=False,
+    methods=["post"],
+    url_path="quarterly_summary/send_departments",
+)
+    def send_department_quarterly_reports(self, request):
+        quarter_param = (
+            request.data.get("quarter")
+            or request.query_params.get("quarter")
+        )
+        ordering_param = (
+            request.data.get("ordering")
+            or request.query_params.get("ordering", "last_name")
+        )
+
+        task = send_department_quarterly_reports_task.delay(
+            quarter_param=quarter_param,
+            ordering_param=ordering_param,
+        )
+        return Response(
+            {"task_id": task.id, "status": task.status},
+            status=status.HTTP_202_ACCEPTED,
         )
